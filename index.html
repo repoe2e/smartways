@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <title>SmartWays</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Inter', sans-serif;
+      background: #0b0c10;
+      color: #fff;
+    }
+    .wrap {
+      max-width: 1280px;
+      margin: auto;
+      padding: 20px;
+    }
+    header.site-header {
+      background: #111217;
+      padding: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #222;
+    }
+    .site-header h1 {
+      font-size: 24px;
+      margin: 0;
+      color: #7c5cff;
+    }
+    .site-header nav a {
+      color: #fff;
+      margin-left: 20px;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .searchbar {
+      display: flex;
+      gap: 10px;
+      margin: 20px 0;
+    }
+    .searchbar input, .searchbar select, .searchbar button {
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #111217;
+      color: #fff;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 16px;
+    }
+    .card {
+      background: #171923;
+      border: 1px solid #262736;
+      padding: 12px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card .title {
+      font-weight: bold;
+      font-size: 15px;
+    }
+    .card .muted {
+      color: #a0a3ad;
+      font-size: 12px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .btn {
+      background: #222;
+      border: 1px solid #444;
+      padding: 6px 10px;
+      border-radius: 6px;
+      color: #fff;
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: #7c5cff;
+      border-color: #5b4cff;
+    }
+    .pager {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background: #111827;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.25s;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    footer.site-footer {
+      background: #111217;
+      padding: 20px;
+      margin-top: 40px;
+      color: #aaa;
+      font-size: 14px;
+      border-top: 1px solid #222;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <h1>SmartWays</h1>
+    <nav>
+      <a href="#">Carrinho</a>
+    </nav>
+  </header>
+
+  <div class="wrap">
+    <div class="searchbar">
+      <input type="text" id="search" placeholder="Buscar por nome...">
+      <select id="category">
+        <option value="">Todas categorias</option>
+      </select>
+      <button id="btnSearch">Buscar</button>
+      <button id="btnReset">Limpar</button>
+    </div>
+
+    <div class="grid" id="productGrid"></div>
+
+    <footer class="pager">
+      <button id="prev">◀ Anterior</button>
+      <span id="pageInfo"></span>
+      <button id="next">Próxima ▶</button>
+    </footer>
+  </div>
+
+  <footer class="site-footer">
+    <div>Telefone: (11) 99999-8888</div>
+    <div>Site: www.smartways.com.br</div>
+    <div>Endereço: Rua Exemplo, 123 - São Paulo, SP</div>
+  </footer>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API_BASE = 'https://catalogo-products.pages.dev';
+    const state = {
+      page: 1,
+      pageSize: 20,
+      q: '',
+      category: '',
+      total: 0
+    };
+
+    const els = {
+      grid: document.getElementById('productGrid'),
+      q: document.getElementById('search'),
+      category: document.getElementById('category'),
+      btnSearch: document.getElementById('btnSearch'),
+      btnReset: document.getElementById('btnReset'),
+      prev: document.getElementById('prev'),
+      next: document.getElementById('next'),
+      pageInfo: document.getElementById('pageInfo'),
+      toast: document.getElementById('toast')
+    };
+
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.add('show');
+      setTimeout(() => els.toast.classList.remove('show'), 2500);
+    }
+
+    async function loadProducts() {
+      const params = new URLSearchParams({
+        page: state.page,
+        pageSize: state.pageSize,
+        q: state.q,
+        category: state.category
+      });
+      els.grid.innerHTML = '<div>Carregando...</div>';
+      const res = await fetch(`${API_BASE}/api/products?${params}`);
+      const data = await res.json();
+      const products = data.products || [];
+      state.total = data.meta?.total || 0;
+
+      renderProducts(products);
+      renderPagination();
+    }
+
+    function renderProducts(products) {
+      if (!products.length) {
+        els.grid.innerHTML = '<div>Nenhum produto encontrado.</div>';
+        return;
+      }
+
+      els.grid.innerHTML = products.map(p => `
+        <div class="card">
+          <div class="title">${p.title}</div>
+          <div class="muted">${p.category || ''} • ${p.brand || ''}</div>
+          <div class="muted">Preço: R$ ${Number(p.price?.price_final || p.price_final || 0).toFixed(2)}</div>
+          <div class="muted">Estoque: ${p.stock?.quantity || p.stock_quantity || 0}</div>
+          <button class="btn primary" onclick="buyProduct('${p.id}')">Comprar</button>
+        </div>
+      `).join('');
+    }
+
+    function renderPagination() {
+      const totalPages = Math.ceil(state.total / state.pageSize);
+      els.pageInfo.textContent = `Página ${state.page} de ${totalPages}`;
+      els.prev.disabled = state.page === 1;
+      els.next.disabled = state.page >= totalPages;
+    }
+
+    async function buyProduct(productId) {
+      try {
+        const res = await fetch(`${API_BASE}/api/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            buyer: { name: 'Aluno Demo', email: 'aluno@demo.com' },
+            items: [{ productId, qty: 1 }]
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Falha na compra');
+        showToast('Compra realizada com sucesso!');
+        loadProducts(); // Atualiza estoques
+      } catch (err) {
+        console.error(err);
+        showToast('Erro: ' + err.message);
+      }
+    }
+
+    window.buyProduct = buyProduct;
+
+    // Eventos
+    els.btnSearch.onclick = () => {
+      state.q = els.q.value.trim();
+      state.category = els.category.value;
+      state.page = 1;
+      loadProducts();
+    };
+
+    els.btnReset.onclick = () => {
+      els.q.value = '';
+      els.category.value = '';
+      state.q = '';
+      state.category = '';
+      state.page = 1;
+      loadProducts();
+    };
+
+    els.prev.onclick = () => {
+      if (state.page > 1) {
+        state.page--;
+        loadProducts();
+      }
+    };
+
+    els.next.onclick = () => {
+      state.page++;
+      loadProducts();
+    };
+
+    // Buscar categorias dinamicamente
+    async function loadCategories() {
+      const res = await fetch(`${API_BASE}/api/products`);
+      const data = await res.json();
+      const categories = [...new Set(data.products.map(p => p.category).filter(Boolean))];
+      els.category.innerHTML = '<option value="">Todas categorias</option>' +
+        categories.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+    }
+
+    loadCategories();
+    loadProducts();
+  </script>
+</body>
+</html>
